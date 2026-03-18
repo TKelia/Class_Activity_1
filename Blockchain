@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Blockchain Simulator</title>
+
+<style>
+:root{
+  --bg:#0e1117;
+  --panel:#161b27;
+  --panel2:#1c2333;
+  --border:#252d3d;
+  --text:#c9d1d9;
+  --text2:#8b949e;
+
+  /* ✅ Updated color scheme */
+  --accent:#8b5cf6;
+  --accent-dim:rgba(139,92,246,0.12);
+
+  --green:#22c55e;
+  --red:#ef4444;
+}
+
+body{
+  background:var(--bg);
+  color:var(--text);
+  font-family:sans-serif;
+}
+
+.btn-danger{display:none;} /* hidden by default */
+</style>
+</head>
+
+<body>
+
+<h2>Blockchain Simulator (Updated)</h2>
+
+<!-- EXPORT BUTTON -->
+<button onclick="exportLedger()">Export Ledger</button>
+
+<hr>
+
+<!-- ROUND 1 -->
+<h3>Round 1</h3>
+
+<select id="r1-role" onchange="toggleTamper('r1')">
+  <option>Donor</option>
+  <option>NGO Coordinator</option>
+  <option>Bad Actor</option>
+</select>
+
+<select id="r1-ben">
+  <option>REF-001 (Verified)</option>
+  <option>REF-002 (Verified)</option>
+  <option>REF-003 (Verified)</option> <!-- ✅ NEW -->
+  <option>REF-999 (Unverified)</option>
+</select>
+
+<select id="r1-purpose">
+  <option>Food Aid</option>
+  <option>Medical Supplies</option>
+  <option>Shelter</option>
+  <option>Education</option>
+  <option>Water & Sanitation</option> <!-- ✅ NEW -->
+  <option>Personal Transfer</option>
+</select>
+
+<input type="number" id="r1-amount" value="500">
+
+<button onclick="r1Submit()">Submit</button>
+<button class="btn-danger" onclick="r1Tamper()">Tamper</button>
+
+<hr>
+
+<!-- SCRIPT -->
+<script>
+
+/* ✅ 4 NODES NOW */
+const NODES=[
+{id:'A',name:'Node Alpha'},
+{id:'B',name:'Node Beta'},
+{id:'G',name:'Node Gamma'},
+{id:'D',name:'Node Delta'}
+];
+
+const state={
+  stats:{total:0,valid:0,blocked:0,aid:0},
+  r1:{blocks:[]},
+  r2:{blocks:[],pending:null,votes:{}},
+  r3:{blocks:[],pending:null,votes:{}}
+};
+
+function fakeHash(){
+  return Math.random().toString(16).slice(2);
+}
+
+/* ----------------- */
+/* ROUND 1 */
+/* ----------------- */
+
+function getTx(p){
+  return{
+    role:document.getElementById(p+'-role').value,
+    ben:document.getElementById(p+'-ben').value,
+    amount:parseInt(document.getElementById(p+'-amount').value),
+    purpose:document.getElementById(p+'-purpose').value
+  };
+}
+
+function r1Submit(){
+  const tx=getTx('r1');
+  addBlock('r1',tx,'valid');
+}
+
+function r1Tamper(){
+  const tx=getTx('r1');
+  tx.role='Bad Actor';
+  addBlock('r1',tx,'tampered');
+}
+
+/* ----------------- */
+/* CONSENSUS (3/4) */
+/* ----------------- */
+
+function r2Finalize(){
+  const vs=Object.values(state.r2.votes);
+
+  if(vs.length<3){
+    alert("Need 3 votes");
+    return;
+  }
+
+  const ok=vs.filter(v=>v==='approve').length;
+
+  addBlock('r2',state.r2.pending, ok>=3 ? 'valid':'invalid');
+}
+
+function r3Finalize(){
+  const vs=Object.values(state.r3.votes);
+
+  if(vs.length<3){
+    alert("Need 3 votes");
+    return;
+  }
+
+  const ok=vs.filter(v=>v==='approve').length;
+
+  addBlock('r3',state.r3.pending, ok>=3 ? 'valid':'invalid');
+}
+
+/* ----------------- */
+/* SMART CONTRACT */
+/* ----------------- */
+
+function r3Submit(){
+  const tx=getTx('r3');
+
+  const verified = tx.ben.includes('Verified');
+  const suspicious = tx.purpose === 'Personal Transfer';
+
+  /* ✅ $1000 CAP ADDED */
+  if(!verified || suspicious || tx.amount > 1000){
+    alert(
+      !verified ? "Rejected: Unverified ID" :
+      suspicious ? "Rejected: Suspicious purpose" :
+      "Rejected: Over $1000 limit"
+    );
+    return;
+  }
+
+  state.r3.pending = tx;
+}
+
+/* ----------------- */
+/* BLOCK ADD */
+/* ----------------- */
+
+function addBlock(round,tx,status){
+  state[round].blocks.push({
+    ...tx,
+    status,
+    hash:fakeHash()
+  });
+
+  state.stats.total++;
+
+  if(status==='valid'){
+    state.stats.valid++;
+    state.stats.aid += tx.amount;
+  }
+
+  if(status==='invalid'){
+    state.stats.blocked++;
+  }
+
+  console.log(round, state[round].blocks);
+}
+
+/* ----------------- */
+/* TAMPER BUTTON TOGGLE */
+/* ----------------- */
+
+function toggleTamper(round){
+  const role=document.getElementById(round+'-role').value;
+  const btn=document.querySelector('.btn-danger');
+
+  if(role === 'Bad Actor'){
+    btn.style.display='inline-block';
+  } else {
+    btn.style.display='none';
+  }
+}
+
+/* ----------------- */
+/* EXPORT JSON */
+/* ----------------- */
+
+function exportLedger(){
+  const data={
+    round1:state.r1.blocks,
+    round2:state.r2.blocks,
+    round3:state.r3.blocks,
+    stats:state.stats
+  };
+
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+  const url=URL.createObjectURL(blob);
+
+  const a=document.createElement("a");
+  a.href=url;
+  a.download="ledger.json";
+  a.click();
+
+  URL.revokeObjectURL(url);
+}
+
+</script>
+
+</body>
+</html>
